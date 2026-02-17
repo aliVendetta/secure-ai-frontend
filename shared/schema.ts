@@ -1,62 +1,83 @@
-import { pgTable, text, serial, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-// === CAMERAS ===
-export const cameras = pgTable("cameras", {
-  id: serial("id").primaryKey(),
-  name: text("name").notNull(),
-  rtspUrl: text("rtsp_url").notNull(),
-  status: text("status").notNull().default("offline"), // online, offline, error
-  thumbnail: text("thumbnail"),
-  createdAt: timestamp("created_at").defaultNow(),
+// === CAMERA TYPES ===
+export interface Camera {
+  id: number;
+  name: string;
+  rtspUrl: string;
+  status: "online" | "offline" | "connecting" | string;
+  thumbnail?: string | null;
+  createdAt?: string;
+}
+
+export interface InsertCamera {
+  name: string;
+  rtspUrl: string;
+}
+
+// === ALERT TYPES ===
+export interface Alert {
+  id: number;
+  cameraId: number;
+  cameraName: string;
+  type: string; // motion, person, disconnected
+  imageUrl?: string | null;
+  timestamp: string;
+  isRead: boolean;
+}
+
+export interface InsertAlert {
+  cameraId: number;
+  cameraName: string;
+  type: string;
+  imageUrl?: string | null;
+}
+
+// === ZOD SCHEMAS FOR VALIDATION ===
+export const insertCameraSchema = z.object({
+  name: z.string().min(1, "Camera name is required"),
+  rtspUrl: z.string().url("Must be a valid URL").min(1, "RTSP URL is required"),
 });
 
-// === ALERTS ===
-export const alerts = pgTable("alerts", {
-  id: serial("id").primaryKey(),
-  cameraId: serial("camera_id").notNull(), // Intentionally loose FK for mock
-  cameraName: text("camera_name").notNull(),
-  type: text("type").notNull(), // motion, person, disconnected
-  imageUrl: text("image_url"),
-  timestamp: timestamp("timestamp").defaultNow(),
-  isRead: boolean("is_read").default(false),
+export const insertAlertSchema = z.object({
+  cameraId: z.number(),
+  cameraName: z.string().min(1, "Camera name is required"),
+  type: z.string().min(1, "Alert type is required"),
+  imageUrl: z.string().url().optional().nullable(),
 });
-
-// === SCHEMAS ===
-export const insertCameraSchema = createInsertSchema(cameras).omit({ 
-  id: true, 
-  createdAt: true, 
-  status: true,
-  thumbnail: true 
-});
-
-export const insertAlertSchema = createInsertSchema(alerts).omit({ 
-  id: true, 
-  timestamp: true 
-});
-
-// === TYPES ===
-export type Camera = typeof cameras.$inferSelect;
-export type InsertCamera = z.infer<typeof insertCameraSchema>;
-export type Alert = typeof alerts.$inferSelect;
-export type InsertAlert = z.infer<typeof insertAlertSchema>;
 
 // === API CONTRACT TYPES ===
-export type LoginRequest = { apiKey: string };
-export type LoginResponse = { success: boolean; message: string };
+export interface LoginRequest {
+  apiKey: string;
+}
 
-export type WebRTCResponse = {
-  iceServers: Array<{ urls: string }>;
+export interface LoginResponse {
+  success: boolean;
+  message: string;
+  user?: {
+    id: number;
+    username: string;
+  };
+}
+
+export interface WebRTCResponse {
+  iceServers: Array<{ urls: string | string[] }>;
   sdp?: string;
   type?: "offer" | "answer";
-};
+  sessionId?: string;
+}
 
 // For WebSocket signaling
-export type SignalingMessage = {
-  type: "offer" | "answer" | "candidate";
+export interface SignalingMessage {
+  type: "offer" | "answer" | "candidate" | "error" | "ready";
   sdp?: string;
-  candidate?: string;
+  candidate?: RTCIceCandidateInit | string;
   sdpMid?: string;
   sdpMLineIndex?: number;
-};
+  error?: string;
+  cameraId?: number;
+}
+
+// === EXPORT TYPES FOR EASY ACCESS ===
+export type CameraStatus = "online" | "offline" | "connecting";
+export type AlertType = "motion" | "person" | "disconnected" | "other";

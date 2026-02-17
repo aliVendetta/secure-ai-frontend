@@ -14,24 +14,25 @@ export const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [apiKey, setApiKey] = useState<string | null>(localStorage.getItem('x-api-key'));
-  const [isLoading, setIsLoading] = useState(false);
   const [, setLocation] = useLocation();
 
   const loginMutation = useMutation({
     mutationFn: async (key: string) => {
-      // In a real app, we might hit a specific validate endpoint. 
-      // Based on specs, we can try to fetch cameras or use the validate endpoint if available.
-      // The schema mentions /api/validate-key
       const res = await fetch(api.auth.validate.path, {
         method: api.auth.validate.method,
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
-          // Temporarily pass key in header for validation if needed, or just body
+          'x-api-key': key,  // Send API key in header
         },
-        body: JSON.stringify({ apiKey: key })
+        // Send empty body since backend doesn't need it
+        body: JSON.stringify({})
       });
 
-      if (!res.ok) throw new Error('Invalid API Key');
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({ detail: 'Invalid API Key' }));
+        throw new Error(errorData.detail || 'Invalid API Key');
+      }
+
       return await res.json();
     },
     onSuccess: (_, key) => {
@@ -39,6 +40,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setApiKey(key);
       setLocation('/dashboard');
     },
+    onError: (error) => {
+      console.error('Login failed:', error);
+    }
   });
 
   const logout = () => {
@@ -47,23 +51,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLocation('/');
   };
 
-  // Intercept fetch requests to add API key
+  // Intercept fetch requests to add API key to all subsequent requests
   useEffect(() => {
     const originalFetch = window.fetch;
+
     window.fetch = async (...args) => {
-      const [resource, config] = args;
+      const [resource, config = {}] = args;
       const key = localStorage.getItem('x-api-key');
-      
-      if (key) {
+
+      if (key && !(resource.toString().includes('/api/validate-key') && config.method === 'POST')) {
         const newConfig = {
           ...config,
           headers: {
-            ...config?.headers,
+            'Content-Type': 'application/json',
+            ...config.headers,
             'x-api-key': key,
           },
         };
         return originalFetch(resource, newConfig);
       }
+
       return originalFetch(resource, config);
     };
 
@@ -73,7 +80,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ apiKey, login: loginMutation.mutateAsync, logout, isLoading: loginMutation.isPending }}>
+    <AuthContext.Provider value={{
+      apiKey,
+      login: loginMutation.mutateAsync,
+      logout,
+      isLoading: loginMutation.isPending
+    }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,30 +1,32 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, buildUrl } from "@shared/routes";
-import { type InsertCamera } from "@shared/schema";
+import { api } from "@shared/routes";
 import { useToast } from "@/hooks/use-toast";
 
-export function useCameras() {
-  return useQuery({
-    queryKey: [api.cameras.list.path],
-    queryFn: async () => {
-      const res = await fetch(api.cameras.list.path);
-      if (!res.ok) throw new Error("Failed to fetch cameras");
-      return api.cameras.list.responses[200].parse(await res.json());
-    },
-    refetchInterval: 10000, // Refresh status every 10s
-  });
+interface Camera {
+  id: number;
+  camera_name: string;
+  rtsp_url: string;
+  created_at?: string;
 }
 
-export function useCamera(id: number) {
-  return useQuery({
-    queryKey: [api.cameras.get.path, id],
+interface AddCameraRequest {
+  camera_name: string;
+  rtsp_url: string;
+}
+
+export function useCameras() {
+  return useQuery<Camera[]>({
+    queryKey: ['cameras'],
     queryFn: async () => {
-      const url = buildUrl(api.cameras.get.path, { id });
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Failed to fetch camera details");
-      return api.cameras.get.responses[200].parse(await res.json());
+      const res = await fetch(api.cameras.list.path, {
+        headers: {
+          'x-api-key': localStorage.getItem('x-api-key') || '',
+        },
+      });
+      if (!res.ok) throw new Error("Failed to fetch cameras");
+      return res.json();
     },
-    enabled: !!id,
+    refetchInterval: 10000,
   });
 }
 
@@ -33,27 +35,33 @@ export function useAddCamera() {
   const { toast } = useToast();
 
   return useMutation({
-    mutationFn: async (data: InsertCamera) => {
+    mutationFn: async (data: { camera_name: string; rtsp_url: string }) => {
       const res = await fetch(api.cameras.create.path, {
         method: api.cameras.create.method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        headers: {
+          "Content-Type": "application/json",
+          'x-api-key': localStorage.getItem('x-api-key') || '',
+        },
+        body: JSON.stringify({
+          camera_name: data.camera_name,
+          rtsp_url: data.rtsp_url
+        }),
       });
-      
+
       if (!res.ok) {
         const error = await res.json();
-        throw new Error(error.message || "Failed to create camera");
+        throw new Error(error.detail || "Failed to create camera");
       }
-      return api.cameras.create.responses[201].parse(await res.json());
+      return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.cameras.list.path] });
+      queryClient.invalidateQueries({ queryKey: ['cameras'] });
       toast({
         title: "Success",
         description: "Camera added successfully",
       });
     },
-    onError: (error) => {
+    onError: (error: Error) => {
       toast({
         title: "Error",
         description: error.message,
@@ -69,15 +77,36 @@ export function useDeleteCamera() {
 
   return useMutation({
     mutationFn: async (id: number) => {
-      const url = buildUrl(api.cameras.delete.path, { id });
-      const res = await fetch(url, { method: api.cameras.delete.method });
-      if (!res.ok) throw new Error("Failed to delete camera");
+      // Call the function to get the endpoint config
+      const deleteConfig = api.cameras.delete(id);
+
+      const res = await fetch(deleteConfig.path, {
+        method: deleteConfig.method,
+        headers: {
+          'x-api-key': localStorage.getItem('x-api-key') || '',
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({ detail: 'Failed to delete camera' }));
+        throw new Error(error.detail || "Failed to delete camera");
+      }
+
+      return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.cameras.list.path] });
+      queryClient.invalidateQueries({ queryKey: ['cameras'] });
       toast({
         title: "Deleted",
         description: "Camera removed from dashboard",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
       });
     },
   });

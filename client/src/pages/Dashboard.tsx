@@ -30,11 +30,18 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export default function Dashboard() {
   const { data: cameras, isLoading, error } = useCameras();
   const deleteCameraMutation = useDeleteCamera();
   const [selectedCameraId, setSelectedCameraId] = useState<number | null>(null);
+  const [expandedCamera, setExpandedCamera] = useState<number | null>(null);
 
   if (isLoading) {
     return (
@@ -91,6 +98,8 @@ export default function Dashboard() {
     );
   }
 
+  const expandedCameraData = cameras.find(c => c.id === expandedCamera);
+
   return (
     <Layout>
       <div className="flex items-center justify-between mb-8">
@@ -137,7 +146,7 @@ export default function Dashboard() {
                   <DropdownMenuContent align="end" className="bg-zinc-900 border-zinc-800 text-zinc-300">
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <DropdownMenuItem 
+                        <DropdownMenuItem
                           onSelect={(e) => {
                             e.preventDefault();
                             setSelectedCameraId(camera.id);
@@ -157,7 +166,7 @@ export default function Dashboard() {
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel className="bg-transparent border-zinc-700 text-white hover:bg-zinc-800">Cancel</AlertDialogCancel>
-                          <AlertDialogAction 
+                          <AlertDialogAction
                             onClick={() => deleteCameraMutation.mutate(camera.id)}
                             className="bg-red-600 text-white hover:bg-red-700 border-none"
                           >
@@ -185,7 +194,11 @@ export default function Dashboard() {
                     Stable
                   </span>
                 </div>
-                <button className="hover:text-white transition-colors">
+                <button
+                  onClick={() => setExpandedCamera(camera.id)}
+                  className="hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/10"
+                  title="Expand view"
+                >
                   <Maximize2 className="w-4 h-4" />
                 </button>
               </div>
@@ -195,7 +208,7 @@ export default function Dashboard() {
 
         {/* Add Camera Card (Placeholder at end of list) */}
         <Link href="/add-camera">
-          <motion.div 
+          <motion.div
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             className="h-full min-h-[300px] flex flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-zinc-800 bg-zinc-900/20 hover:bg-zinc-900/40 hover:border-zinc-700 transition-all cursor-pointer group"
@@ -207,6 +220,30 @@ export default function Dashboard() {
           </motion.div>
         </Link>
       </div>
+
+      {/* Expanded Camera Modal */}
+      <Dialog open={expandedCamera !== null} onOpenChange={() => setExpandedCamera(null)}>
+        <DialogContent className="max-w-7xl w-[95vw] h-[95vh] bg-zinc-900 border-zinc-800 p-0 gap-0 overflow-hidden">
+          <DialogHeader className="p-4 border-b border-zinc-800 flex-shrink-0">
+            <DialogTitle className="text-white flex items-center gap-2">
+              <div className={`w-2.5 h-2.5 rounded-full ${
+                expandedCameraData?.status === 'online' ? 'bg-emerald-500' : 'bg-red-500'
+              }`} />
+              {expandedCameraData?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 w-full h-full p-4 pt-0 overflow-hidden">
+            {expandedCamera && (
+              <div className="relative w-full h-full rounded-lg overflow-hidden bg-black/40">
+                <WebRTCPlayer
+                  cameraId={expandedCamera}
+                  className="absolute inset-0 w-full h-full object-contain"
+                />
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }

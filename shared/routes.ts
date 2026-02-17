@@ -17,7 +17,7 @@ export const api = {
   auth: {
     validate: {
       method: 'POST' as const,
-      path: '/api/validate-key' as const, // Helper for frontend to check key
+      path: '/api/validate-key' as const,
       input: z.object({ apiKey: z.string() }),
       responses: {
         200: z.object({ success: z.boolean() }),
@@ -36,7 +36,7 @@ export const api = {
     },
     create: {
       method: 'POST' as const,
-      path: '/api/add-camera' as const, // Matching user spec
+      path: '/api/add-camera' as const,
       input: insertCameraSchema,
       responses: {
         201: z.custom<typeof cameras.$inferSelect>(),
@@ -52,14 +52,14 @@ export const api = {
         404: errorSchemas.notFound,
       },
     },
-    delete: {
+    delete: (id: number) => ({
       method: 'DELETE' as const,
-      path: '/api/cameras/:id' as const,
+      path: `/api/cameras/${id}` as const,
       responses: {
         204: z.void(),
         404: errorSchemas.notFound,
       },
-    }
+    })
   },
   alerts: {
     list: {
@@ -72,16 +72,16 @@ export const api = {
     },
   },
   webrtc: {
-    connect: {
+    connect: (id: number) => ({
       method: 'GET' as const,
-      path: '/api/webrtc/:id' as const,
+      path: `/api/webrtc/${id}` as const,
       responses: {
         200: z.object({
           iceServers: z.array(z.object({ urls: z.string() })),
         }),
         404: errorSchemas.notFound,
       },
-    }
+    })
   }
 };
 
